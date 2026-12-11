@@ -111,3 +111,11 @@ html.autoplay #home{visibility:hidden}
 [hidden]{display:none!important}
 
 dialog{width:min(660px,92vw)}
+
+.sc-hidden{display:none!important}
+#stage.sharp canvas{image-rendering:pixelated}
+#tip{position:fixed;top:14px;right:14px;max-width:360px;z-index:5;display:flex;align-items:center;gap:10px;background:var(--card);color:var(--text);border:2px solid var(--hover);border-radius:12px;padding:10px 12px 10px 16px;font-size:.95rem;box-shadow:0 6px 18px rgba(0,0,0,.15)}
+#tip[hidden]{display:none}
+#tip code{white-space:nowrap}
+#tip button{background:none;border:none;color:var(--desc);font-size:1.1rem;cursor:pointer;padding:2px 6px}
+html.autoplay #tip{display:none}
