@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SimCity 2000</title>
+<meta name="claude:search" content="Browser player for SimCity 2000 (DOS Special Edition). Drop your own CD image; DOSBox runs the DOS version in 256 colors with Sound Blaster audio. Saved cities can be downloaded to your computer. Light blue / dark card style.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8F%99%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="lib/jsdos/js-dos.css">
+<link rel="stylesheet" href="simcity.css">
+<script>(function(){var v=new URLSearchParams(location.search);if(v.has('autoplay')&&!/^(0|false|no|off)$/i.test(v.get('autoplay')||''))document.documentElement.classList.add('autoplay');})();</script>
+</head>
+<body>
+
+<!-- ================= HOME ================= -->
+<div id="home">
+  <div class="main">
+  <header>
+    <h1>SimCity 2000</h1>
+    <p>DOS Special Edition: in your browser</p>
+  </header>
+
+  <div class="panels">
+    <div id="drop" class="panel">
+      <input type="file" id="fIso" accept=".iso,.img,.bin" hidden>
+      <div id="dropEmpty"><b>Drop iso here</b><small>or click to choose your SimCity 2000 .iso</small></div>
+      <div id="dropLoaded" hidden><span id="isoName"></span><button class="btn secondary small" id="bForget">Forget</button></div>
+      <div class="msg" id="mIso"></div>
+    </div>
+
+    <div class="panel options">
+      <div class="checks">
+        <label class="check"><input type="checkbox" id="movies"> Intro &amp; WillTV movies (+50 MB)</label>
+        <label class="check"><input type="checkbox" id="compat"> Compatibility mode (minimal settings)</label>
+      </div>
+      <div class="selects">
+        <label class="field">Engine
+          <select id="engine"><option value="dosboxX" selected>DOSBox-X (better sound)</option><option value="dosbox">DOSBox</option></select></label>
+        <label class="field">Mouse
+          <select id="mouse"><option value="soft" selected>Free (recommended)</option><option value="abs">Free, absolute</option><option value="capture">Capture (click to lock)</option></select></label>
+        <label class="field">Speed
+          <select id="cycles"><option value="fixed 40000" selected>Steady</option><option value="fixed 25000">Slower PC</option><option value="max">Maximum</option></select></label>
+        <label class="field">Sound
+          <select id="sound"><option value="smooth" selected>Smooth</option><option value="best">Best (accurate FM)</option><option value="low">Low latency</option></select></label>
+      </div>
+    </div>
+  </div>
+
+  <button class="btn" id="launch" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 4v16l13-8z"/></svg><span id="launchTxt">Launch</span></button>
+  <div class="msg center" id="mLib"></div>
+  </div>
+
+  <section class="stored">
+    Stored in this browser:<br>
+    ISO: <b id="stIso">—</b><br>
+    Installed game: <b id="stGame">—</b><br>
+    <button class="btn secondary small" id="bDelAll" disabled>Delete all data</button>
+  </section>
+</div>
+
+<!-- ================= GAME ================= -->
+<div id="game">
+  <div id="stage" class="hidecursor"></div>
+
+  <div id="banner"><span id="bMsg"></span><span id="bDet"></span><button class="btn small" id="bAct">Download copy</button><button id="bX" aria-label="Dismiss">✕</button></div>
+  <button id="menuBtn" aria-label="Menu">⋮</button>
+
+  <aside id="drawer" aria-label="Settings">
+    <button id="closeBtn" aria-label="Close">✕</button>
+    <h2>Settings</h2>
+
+    <h3>Game</h3>
+    <div class="row">
+      <button class="btn secondary small" id="bFull">⛶ Fullscreen</button>
+      <button class="btn secondary small" id="bMute">🔊 Sound on</button>
+      <button class="btn secondary small" id="bCursor">Cursor: game</button>
+    </div>
+    <p class="note" id="mouseInfo"></p>
+
+    <h3>Cities</h3>
+    <label class="check"><input type="checkbox" id="askDl" checked> Offer to download a city when it's saved</label>
+    <div class="row" style="margin-top:10px">
+      <button class="btn secondary small" id="bOpen">📂 Open city file…</button>
+      <button class="btn secondary small" id="bCities">🏙 My cities…</button>
+    </div>
+    <p class="note">Open a city file, then use File → Load City in the game. You can also drop a .SC2 file onto the game.</p>
+
+    <h3>Saving</h3>
+    <div class="row"><button class="btn secondary small" id="bSave">💾 Save now</button></div>
+    <p class="note" id="saveStat">Your install saves automatically in this browser.</p>
+
+    <h3>Virtual PC</h3>
+    <div class="row">
+      <button class="btn secondary small" id="bRestart">↻ Restart</button>
+      <button class="btn danger small" id="bQuit">⏻ Quit to home</button>
+    </div>
+
+    <details id="dbg"><summary>Diagnostics log</summary>
+      <button class="btn secondary small" id="bCopy" style="margin-top:8px">Copy log</button>
+      <pre id="log"></pre>
+    </details>
+  </aside>
+</div>
+
+<!-- ================= DIALOGS ================= -->
+<dialog id="delDlg">
+  <h2>Delete all data</h2>
+  <p>Are you sure you want to delete all data?</p>
+  <div class="actions"><button class="btn danger" id="delYes">Yes</button><button class="btn secondary" id="delNo" autofocus>No</button></div>
+</dialog>
+
+<dialog id="dlg">
+  <h2>My cities</h2>
+  <p class="msg" style="margin-top:0">Save a city in the game first (File → Save City). Downloads give you the file; import adds a city file to the game.</p>
+  <div id="cityList"></div>
+  <label class="check" style="font-size:.85rem;color:var(--desc)"><input type="checkbox" id="showAll" autocomplete="off"> also show sample cities</label>
+  <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">
+    <button id="bAllZip" class="btn secondary small">Download all (.zip)</button>
+    <button id="bImport" class="btn secondary small">Import city file…</button>
+    <button id="bDelSamples" class="btn danger small" style="display:none">Delete sample cities</button>
+    <button id="bClose" class="btn small" style="margin-left:auto" autofocus>Close</button>
+  </div>
+  <div class="msg" id="mCity"></div>
+</dialog>
+<input type="file" id="fCity" accept=".sc2,.scn" multiple hidden>
+
+<script>
+function libMissing(){ const m=document.getElementById('mLib'); if(!m) return; m.className='msg center bad';
+  m.innerHTML='Emulator files missing. Start this page with <code>python3 serve.py</code> (it downloads them once), then open <code>http://localhost:8086</code>.'; }
+</script>
+<script src="lib/jsdos/js-dos.js" onerror="libMissing()"></script>
+
+<script>
+/*BUILDER*/
+const SECTOR=2048;
+const U8=(buf)=>new Uint8Array(buf);
+const ascii=a=>{let s='';for(const c of a)s+=String.fromCharCode(c);return s;};
+
+async function readSectors(file,lba,n=1){ return U8(await file.slice(lba*SECTOR,(lba+n)*SECTOR).arrayBuffer()); }
+async function parseDir(file,lba,size){
+  const data=await readSectors(file,lba,Math.max(1,Math.ceil(size/SECTOR))); const out=[]; let i=0;
+  while(i<size){ const l=data[i]; if(!l){ i=(Math.floor(i/SECTOR)+1)*SECTOR; continue; }
+    const nl=data[i+32]; let nm=ascii(data.subarray(i+33,i+33+nl)); const dv=new DataView(data.buffer,data.byteOffset+i);
+    if(nm!=='\0'&&nm!=='\x01'){ nm=nm.replace(/;\d+$/,'').replace(/\.$/,'');
+      out.push({name:nm,dir:!!(data[i+25]&2),lba:dv.getUint32(2,true),size:dv.getUint32(10,true)}); }
+    i+=l; }
+  return out;
+}
+async function openISO(file){
+  const pvd=await readSectors(file,16);
+  if(ascii(pvd.subarray(1,6))!=='CD001') throw new Error('Not an ISO 9660 image');
+  const dv=new DataView(pvd.buffer,pvd.byteOffset);
+  return {label:ascii(pvd.subarray(40,72)).trim(), root:await parseDir(file,dv.getUint32(158,true),dv.getUint32(166,true))};
+}
+async function collect(file,entries,prefix,out){
+  for(const e of entries){
+    const p=prefix+e.name;
+    if(e.dir){ out.push({path:p+'/',dir:true}); await collect(file,await parseDir(file,e.lba,e.size),p+'/',out); }
+    else out.push({path:p,lba:e.lba,size:e.size});
+  }
+}
+async function gatherFiles(file,iso,withMovies){
+  const files=[{path:'CD/',dir:true}]; const want=['DOS'].concat(withMovies?['DATA']:[]);
+  for(const w of want){
+    const d=iso.root.find(e=>e.dir&&e.name.toUpperCase()===w); if(!d){ if(w==='DOS') throw new Error('No DOS folder on this disc'); continue; }
+    files.push({path:'CD/'+w+'/',dir:true});
+    await collect(file,await parseDir(file,d.lba,d.size),'CD/'+w+'/',files);
+  }
+  return files;
+}
+async function sampleCities(file,iso){   // lowercase name -> crc32 of the original sample file
+  const m=new Map();
+  const dos=iso.root.find(e=>e.dir&&e.name.toUpperCase()==='DOS'); if(!dos) return m;
+  const c=(await parseDir(file,dos.lba,dos.size)).find(e=>e.dir&&e.name.toUpperCase()==='CITIES'); if(!c) return m;
+  m.sizes=new Map();
+  for(const e of (await parseDir(file,c.lba,c.size)).filter(e=>!e.dir)){
+    m.set(e.name.toLowerCase(),crc32(U8(await file.slice(e.lba*SECTOR,e.lba*SECTOR+e.size).arrayBuffer()))); m.sizes.set(e.name.toLowerCase(),e.size);
+  }
+  try{ const w=iso.root.find(e=>e.dir&&e.name.toUpperCase()==='WIN95'); const sc=w&&(await parseDir(file,w.lba,w.size)).find(e=>e.dir&&e.name.toUpperCase()==='SC2K');
+    const d=sc&&(await parseDir(file,sc.lba,sc.size)).find(e=>!e.dir&&e.name.toUpperCase()==='DEFAULT.SC2');
+    if(d){ m.set('default.sc2',crc32(U8(await file.slice(d.lba*SECTOR,d.lba*SECTOR+d.size).arrayBuffer()))); m.sizes.set('default.sc2',d.size); } }catch{}
+  return m;
+}
+const baseName=p=>p.split('/').pop().toUpperCase();
+/* Compare the emulated drive's changed files with what we know. Returns city candidates (new/modified)
+   and whether the game is running (marker file written by go.bat). */
+async function diffCities(zipBytes,{cityCrc,samples,userfs}){
+  const out={candidates:[],playing:false};
+  for(const en of readZip(zipBytes)){
+    const path=en.name.replace(/^\/+/,'');
+    if(/(^|\/)playing\.flg$/i.test(path)){ out.playing=true; continue; }
+    if(!/\.sc2$/i.test(path)) continue;
+    const low=path.toLowerCase(), nm=baseName(path), data=await en.read(), crc=crc32(data);
+    userfs.set(low,{path,data,mtime:en.mtime});
+    if(cityCrc.get(low)===crc) continue;
+    out.candidates.push({low,path,name:nm,data,crc,sample:samples.get(nm.toLowerCase())===crc});
+  }
+  return out;
+}
+
+/* ZIP writer (stored) and reader (stored + deflate) */
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();
+const crc32=(b)=>{let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=CRC[(c^b[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0;};
+function zipBlob(items){
+  const enc=new TextEncoder(), parts=[], central=[]; let off=0;
+  for(const it of items){
+    const name=enc.encode(it.path), data=it.dir?new Uint8Array(0):it.data, crc=it.dir?0:crc32(data);
+    const h=new DataView(new ArrayBuffer(30));
+    h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint16(8,0,true);
+    h.setUint16(10,0,true);h.setUint16(12,0x21,true);h.setUint32(14,crc,true);h.setUint32(18,data.length,true);h.setUint32(22,data.length,true);
+    h.setUint16(26,name.length,true);h.setUint16(28,0,true);
+    parts.push(h.buffer,name,data);
+    const c=new DataView(new ArrayBuffer(46));
+    c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x0800,true);c.setUint16(10,0,true);
+    c.setUint16(12,0,true);c.setUint16(14,0x21,true);c.setUint32(16,crc,true);c.setUint32(20,data.length,true);c.setUint32(24,data.length,true);
+    c.setUint16(28,name.length,true);c.setUint32(38,it.dir?0x10:0,true);c.setUint32(42,off,true);
+    central.push(c.buffer,name);
+    off+=30+name.length+data.length;
+  }
+  let csize=0; for(const p of central) csize+=p.byteLength;
+  const e=new DataView(new ArrayBuffer(22)); e.setUint32(0,0x06054b50,true);e.setUint16(8,items.length,true);e.setUint16(10,items.length,true);e.setUint32(12,csize,true);e.setUint32(16,off,true);
+  return new Blob([...parts,...central,e.buffer],{type:'application/zip'});
+}
+async function inflateRaw(d){
+  const stream=new Blob([d]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  return U8(await new Response(stream).arrayBuffer());
+}
+function readZip(bytes){
+  const dv=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+  let e=bytes.length-22; while(e>=0&&dv.getUint32(e,true)!==0x06054b50) e--;
+  if(e<0) throw new Error('Not a zip file');
+  const n=dv.getUint16(e+10,true); let p=dv.getUint32(e+16,true); const out=[]; const dec=new TextDecoder();
+  for(let i=0;i<n;i++){
+    if(dv.getUint32(p,true)!==0x02014b50) throw new Error('Corrupt zip directory');
+    const method=dv.getUint16(p+10,true), mt=dv.getUint16(p+12,true), md=dv.getUint16(p+14,true);
+    const csize=dv.getUint32(p+20,true), usize=dv.getUint32(p+24,true);
+    const nl=dv.getUint16(p+28,true), xl=dv.getUint16(p+30,true), cl=dv.getUint16(p+32,true), lho=dv.getUint32(p+42,true);
+    const name=dec.decode(bytes.subarray(p+46,p+46+nl));
+    const mtime=new Date(1980+(md>>9),Math.max(0,((md>>5)&15)-1),md&31||1,mt>>11,(mt>>5)&63,(mt&31)*2).getTime();
+    out.push({name,mtime,size:usize,async read(){
+      const start=lho+30+dv.getUint16(lho+26,true)+dv.getUint16(lho+28,true);
+      const raw=bytes.subarray(start,start+csize);
+      if(method===0) return raw.slice();
+      if(method===8) return inflateRaw(raw);
+      throw new Error('Unsupported zip method '+method);
+    }});
+    p+=46+nl+xl+cl;
+  }
+  return out;
+}
+
+/* DOS side */
+function goBat({movies}){
+  const play=movies?['if exist sc2000.bat goto bat','sc2k','goto done',':bat','call sc2000.bat',':done']:['sc2k'];
+  return [
+'@echo off','c:','set BLASTER=A220 I7 D1 H5 T6','if exist c:\\playing.flg del c:\\playing.flg','if exist c:\\sc2000\\sc2k.exe goto play',':menu','cls',
+'echo  =====================================','echo   SimCity 2000  (DOS Special Edition)','echo  =====================================','echo.',
+'echo    1 = Install / reconfigure (sound, video)','echo    2 = PLAY SimCity 2000','echo    3 = Exit to DOS prompt','echo.',
+'choice /c:123 Select',
+'if errorlevel 3 goto end','if errorlevel 2 goto play','if errorlevel 1 goto inst',
+':inst','d:\\dos\\install.exe','goto menu',
+':play','if not exist c:\\sc2000\\sc2k.exe goto noinst','cd \\sc2000','echo playing>c:\\playing.flg',...play,'del c:\\playing.flg','cd \\','goto menu',
+':noinst','echo.','echo  SimCity 2000 is not installed yet - choose option 1 first.','pause','goto menu',
+':end'].join('\r\n')+'\r\n';
+}
+function dosboxConf({cycles,compat,abuf,opl,rate,mouse}){
+  const cap=mouse==='capture';
+  if(compat) return `[dosbox]\nmachine=svga_s3\n[sdl]\nautolock=${cap}\nmouse_emulation=${cap?'locked':'always'}\n[cpu]\ncycles=auto\n[autoexec]\n@echo off\nmount c .\nmount d CD -t cdrom\nc:\nset BLASTER=A220 I7 D1 H5 T6\ngo.bat\n`;
+  const big=abuf!=='normal';
+  return `[sdl]
+autolock=${cap}
+mouse_emulation=${cap?'locked':'always'}
+[dosbox]
+machine=svga_s3
+memsize=32
+[cpu]
+core=auto
+cputype=auto
+cycles=${cycles}
+[mixer]
+rate=${rate||44100}
+blocksize=${big?2048:1024}
+prebuffer=${big?120:40}
+[sblaster]
+sbtype=sb16
+sbbase=220
+irq=7
+dma=1
+hdma=5
+sbmixer=true
+oplmode=auto
+oplemu=${opl||'default'}
+oplrate=${rate||44100}
+[dos]
+xms=true
+ems=true
+umb=true
+[autoexec]
+@echo off
+mount c .
+mount d CD -t cdrom
+c:
+set BLASTER=A220 I7 D1 H5 T6
+go.bat
+`; }
+
+async function buildBase(file,iso,opts,progress){
+  const list=await gatherFiles(file,iso,opts.movies);
+  const enc=new TextEncoder(); const items=[];
+  items.push({path:'.jsdos/',dir:true},{path:'.jsdos/dosbox.conf',data:enc.encode(dosboxConf(opts))});
+  items.push({path:'go.bat',data:enc.encode(goBat(opts))});
+  const total=Math.max(1,list.filter(f=>!f.dir).reduce((a,f)=>a+f.size,0)); let done=0;
+  for(const f of list){
+    if(f.dir){ items.push({path:f.path,dir:true}); continue; }
+    items.push({path:f.path,data:U8(await file.slice(f.lba*SECTOR,f.lba*SECTOR+f.size).arrayBuffer())});
+    done+=f.size; progress&&progress(done/total);
+  }
+  return items;
+}
+function assemble(base,overlay){
+  const items=base.slice();
+  if(overlay){
+    const dirs=new Set(items.filter(i=>i.dir).map(i=>i.path));
+    for(const v of overlay.values()){
+      const low=v.path.toLowerCase(); if(low.startsWith('cd/')||low.startsWith('.jsdos/')||low==='go.bat'||low.endsWith('.flg')) continue;
+      const parts=v.path.split('/'); parts.pop(); let acc='';
+      for(const p of parts){ acc+=p+'/'; if(!dirs.has(acc)){ dirs.add(acc); items.push({path:acc,dir:true}); } }
+      items.push({path:v.path,data:v.data});
+    }
+  }
+  return zipBlob(items);
+}
+async function buildBundle(file,iso,opts,overlay,progress){ return assemble(await buildBase(file,iso,opts,progress),overlay); }
+/*END*/
+
+
+/* ---------- UI ---------- */
+(()=>{
+if(typeof document==='undefined'||!document.getElementById('launch')) return;
+const $=id=>document.getElementById(id);
+const hasLib=()=>typeof window.Dos==='function';
+const LS={ get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch{ return d; } }, set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch{} } };
+const isCity=v=>/\.sc2$/i.test(v.path);
+const base=baseName;
+
+let isoFile=null, isoInfo=null, storedIsoSize=0, samples=new Map(), props=null, ci=null, muted=false, lastUrl=null, baseCache=null;
+const userfs=new Map(), cityMeta=new Map(), known=new Set(), tomb=new Set(); let persistCrc=new Map();
+let promptOn=LS.get('askDl',true), rootPrefix='', rootKnown=false, fsMode=null, playing=false, mouseMode='soft', deepUntil=0;
+const AP=new URLSearchParams(location.search); let autoplayPending=AP.has('autoplay')&&!/^(0|false|no|off)$/i.test(AP.get('autoplay')||'');
+const showHome=()=>document.documentElement.classList.remove('autoplay');
+function tryAutoplay(){
+  if(!autoplayPending||!isoInfo) return;
+  if(!hasLib()){ autoplayPending=false; showHome(); return; }
+  autoplayPending=false; $('launch').click();
+}
+let deviceRate=44100; try{ const c=new (window.AudioContext||window.webkitAudioContext)(); deviceRate=c.sampleRate; c.close(); }catch{}
+
+/* ---------- diagnostics log ---------- */
+const logEl=$('log'); const log=t=>{ logEl.textContent+=t+'\n'; logEl.scrollTop=logEl.scrollHeight; };
+for(const k of ['log','warn','error']){ const o=console[k].bind(console); console[k]=(...a)=>{ o(...a); try{ log('['+k+'] '+a.map(x=>x&&x.stack?x.stack:typeof x==='object'?JSON.stringify(x):String(x)).join(' ')); }catch{} }; }
+window.addEventListener('error',e=>{ log('[error] '+e.message); $('dbg').open=true; });
+window.addEventListener('unhandledrejection',e=>{ log('[rejection] '+(e.reason&&e.reason.message||e.reason)); $('dbg').open=true; });
+$('bCopy').onclick=()=>navigator.clipboard.writeText(logEl.textContent);
+
+/* ---------- remembered options ---------- */
+const OPT_IDS=['movies','compat','engine','mouse','cycles','sound'];
+{ const saved=LS.get('opts',{});
+  for(const id of OPT_IDS){ const el=$(id); if(id in saved){ if(el.type==='checkbox') el.checked=!!saved[id]; else el.value=saved[id]; }
+    el.addEventListener('change',()=>{ const o={}; for(const k of OPT_IDS){ const e=$(k); o[k]=e.type==='checkbox'?e.checked:e.value; } LS.set('opts',o); }); } }
+$('askDl').checked=promptOn;
+const SOUND={best:{abuf:'large',opl:'nuked'},smooth:{abuf:'large',opl:'default'},low:{abuf:'normal',opl:'default'}};
+const opts=()=>{ const s=SOUND[$('sound').value]||SOUND.smooth;
+  return {movies:$('movies').checked,cycles:$('cycles').value,compat:$('compat').checked,abuf:s.abuf,opl:s.opl,mouse:$('mouse').value==='capture'?'capture':'free',rate:deviceRate}; };
+
+/* ---------- IndexedDB ---------- */
+const idb=()=>new Promise((res,rej)=>{ const r=indexedDB.open('sc2k-web',1); r.onupgradeneeded=()=>r.result.createObjectStore('kv'); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); });
+const idbOp=async(mode,fn)=>{ const db=await idb(); return new Promise((res,rej)=>{ const q=fn(db.transaction('kv',mode).objectStore('kv')); q.onsuccess=()=>res(q.result); q.onerror=()=>rej(q.error); }); };
+const idbGet=k=>idbOp('readonly',s=>s.get(k)), idbSet=(k,v)=>idbOp('readwrite',s=>s.put(v,k)), idbDel=k=>idbOp('readwrite',s=>s.delete(k));
+const persistFs=()=>idbSet('userfs',{savedAt:Date.now(),files:[...userfs.values()]});
+let persistTimer=null; const schedulePersist=()=>{ clearTimeout(persistTimer); persistTimer=setTimeout(()=>persistFs().catch(e=>log('persist: '+e.message)),3000); };
+
+function renderStored(){
+  const fsBytes=[...userfs.values()].reduce((a,v)=>a+v.data.length,0);
+  $('stIso').textContent=storedIsoSize?(storedIsoSize/1048576).toFixed(0)+' MB':'—';
+  $('stGame').textContent=fsBytes?(fsBytes/1048576).toFixed(1)+' MB':'—';
+  $('bDelAll').disabled=!(storedIsoSize||fsBytes);
+}
+const refresh=()=>{ $('launch').disabled=!(isoInfo&&hasLib()); };
+
+/* ---------- ISO ---------- */
+function showIso(name){ $('drop').classList.add('loaded'); $('dropEmpty').hidden=true; $('dropLoaded').hidden=false; $('isoName').textContent=name+' loaded'; }
+function resetIso(){ isoFile=null; isoInfo=null; samples=new Map(); baseCache=null; $('drop').classList.remove('loaded'); $('dropEmpty').hidden=false; $('dropLoaded').hidden=true; $('mIso').textContent=''; refresh(); }
+async function storeIso(f){
+  const m=$('mIso'); m.className='msg'; m.textContent='Saving a copy in this browser…';
+  try{ try{ navigator.storage&&navigator.storage.persist&&navigator.storage.persist(); }catch{}
+    await idbSet('iso',{name:f.name,blob:f}); storedIsoSize=f.size; m.textContent=''; }
+  catch(e){ storedIsoSize=0; m.className='msg warn'; m.textContent="Loaded, but this browser wouldn't store a copy ("+(e.name||e.message)+"). You'll need to pick it again next time."; }
+  renderStored();
+}
+async function setIso(f,fromStore){
+  if(!f) return; const m=$('mIso'); m.className='msg'; m.textContent='Checking…';
+  try{
+    const iso=await openISO(f);
+    const dos=iso.root.find(e=>e.dir&&e.name.toUpperCase()==='DOS');
+    if(!dos){ m.className='msg bad'; m.textContent=`"${iso.label}" has no DOS folder — this isn't the SimCity 2000 Special Edition CD.`; return; }
+    if(!(await parseDir(f,dos.lba,dos.size)).some(e=>e.name.toUpperCase()==='SC2K.EXE')){ m.className='msg bad'; m.textContent='DOS folder found but no SC2K.EXE.'; return; }
+    samples=await sampleCities(f,iso); isoFile=f; isoInfo=iso; baseCache=null; showIso(f.name); m.textContent='';
+    if(!fromStore) await storeIso(f);
+  }catch(e){ m.className='msg bad'; m.textContent='Could not read this as a CD image: '+e.message; }
+  refresh(); tryAutoplay();
+}
+$('drop').addEventListener('click',e=>{ if(!isoFile&&!e.target.closest('button')) $('fIso').click(); });
+$('fIso').onchange=e=>{ setIso(e.target.files[0]); e.target.value=''; };
+['dragover','dragenter'].forEach(ev=>$('drop').addEventListener(ev,e=>{ e.preventDefault(); $('drop').classList.add('over'); }));
+['dragleave','drop'].forEach(ev=>$('drop').addEventListener(ev,e=>{ e.preventDefault(); $('drop').classList.remove('over'); }));
+$('drop').addEventListener('drop',e=>setIso(e.dataTransfer.files[0]));
+$('bForget').onclick=async()=>{ try{ await idbDel('iso'); }catch{} storedIsoSize=0; resetIso(); renderStored(); };
+$('bDelAll').onclick=()=>$('delDlg').showModal();
+$('delNo').onclick=()=>$('delDlg').close();
+$('delYes').onclick=async()=>{ $('delDlg').close(); try{ await idbDel('iso'); }catch{} try{ await idbDel('userfs'); }catch{} userfs.clear(); storedIsoSize=0; resetIso(); renderStored(); };
+
+async function loadSaved(){
+  try{ const r=await idbGet('userfs'); if(r&&r.files) r.files.forEach(f=>userfs.set(f.path.toLowerCase(),f)); }
+  catch(e){ log('IndexedDB unavailable: '+e.message); }
+  renderStored();
+  try{ const r=await idbGet('iso'); if(r&&r.blob){ storedIsoSize=r.blob.size; renderStored(); await setIso(new File([r.blob],r.name||'SimCity 2000.iso'),true); } }
+  catch(e){ log('saved iso: '+e.message); }
+  if(autoplayPending&&!isoInfo){ showHome(); $('mLib').className='msg center'; $('mLib').textContent='Autoplay is on: drop your ISO here and the game will start.'; }
+}
+
+/* ---------- banner ---------- */
+let bannerTimer=null, bannerAct=null, bannerDismiss=null;
+function banner(msg,{label,action,detail,sticky,dismiss}={}){
+  $('bMsg').textContent=msg; $('bDet').textContent=detail||''; $('bAct').style.display=action?'':'none'; if(label) $('bAct').textContent=label;
+  bannerAct=action||null; bannerDismiss=dismiss||null; $('banner').classList.add('on');
+  clearTimeout(bannerTimer); if(!sticky) bannerTimer=setTimeout(hideBanner,6500);
+}
+function hideBanner(){ $('banner').classList.remove('on'); bannerAct=null; bannerDismiss=null; }
+$('bAct').onclick=()=>{ if(bannerAct) bannerAct(); };
+$('bX').onclick=()=>{ const d=bannerDismiss; hideBanner(); if(d) d(); };
+
+/* ---------- download helpers ---------- */
+const dl=(buf,name)=>{ const a=document.createElement('a'); a.href=URL.createObjectURL(buf instanceof Blob?buf:new Blob([buf])); a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),5000); };
+const PICK={id:'sc2k-cities',types:[{description:'SimCity 2000 city',accept:{'application/octet-stream':['.sc2']}}]};
+async function askSavePlace(name){   // must be called straight from a click
+  if(!window.showSaveFilePicker) return null;
+  try{ return await showSaveFilePicker({suggestedName:name,...PICK}); }catch(e){ if(e.name==='AbortError') throw e; return null; }
+}
+async function writeOut(handle,name,data){ if(handle){ const w=await handle.createWritable(); await w.write(data); await w.close(); } else dl(data,name); }
+
+/* ---------- emulated file system (js-dos fs API) ---------- */
+const hasFs=()=>!!ci&&typeof ci.fsTree==='function'&&typeof ci.fsReadFile==='function';
+async function listFs(){
+  const tree=await ci.fsTree(); const out=[];
+  (function walk(n,pre){ for(const c of (n.nodes||[])){ const p=pre?pre+'/'+c.name:c.name; if(Array.isArray(c.nodes)) walk(c,p); else out.push({path:p,size:c.size|0}); } })(tree,'');
+  if(!rootKnown){ const g=out.find(f=>/(^|\/)go\.bat$/i.test(f.path)); if(g){ rootPrefix=g.path.slice(0,g.path.length-6); rootKnown=true; } }
+  return out.filter(f=>f.path.startsWith(rootPrefix)).map(f=>({path:f.path.slice(rootPrefix.length),size:f.size}));
+}
+async function fsRead(rel){
+  const b=rootPrefix+rel, tries=fsMode==='abs'?['/'+b]:fsMode==='rel'?[b]:[b,'/'+b]; let err;
+  for(const p of tries){ try{ const d=await ci.fsReadFile(p); if(d){ fsMode=(p===b)?'rel':'abs'; return d instanceof Uint8Array?d:new Uint8Array(d); } }catch(e){ err=e; } }
+  throw err||new Error('read failed: '+rel);
+}
+async function fsWrite(rel,data){
+  if(!(ci&&typeof ci.fsWriteFile==='function')) return false;
+  const b=rootPrefix+rel, tries=fsMode==='abs'?['/'+b]:fsMode==='rel'?[b]:[b,'/'+b];
+  for(const p of tries){ try{ await ci.fsWriteFile(p,data);
+      if(!hasFs()) return true; if((await listFs()).some(f=>f.path.toLowerCase()===rel.toLowerCase())) return true; }
+    catch(e){ log('fsWriteFile '+p+': '+e.message); } }
+  return false;
+}
+
+/* ---------- snapshot of the emulated C: drive into userfs / IndexedDB ---------- */
+let snapBusy=false, lastSig=null;
+async function snapshot(){
+  if(!ci||snapBusy||typeof ci.persist!=='function') return 0; snapBusy=true;
+  try{
+    const z=await ci.persist(true); if(!z||!z.length) return 0; let n=0;
+    for(const en of readZip(z)){
+      if(en.name.endsWith('/')) continue;
+      const path=en.name.replace(/^\/+/,''), low=path.toLowerCase();
+      if(low.startsWith('cd/')||low.startsWith('.jsdos/')||low==='go.bat'||low.endsWith('.flg')) continue;
+      if(tomb.has(low)) continue;
+      const prev=userfs.get(low); userfs.set(low,{path,data:await en.read(),mtime:en.mtime,mine:prev?prev.mine:undefined}); n++;
+    }
+    if(n){ await persistFs(); renderStored(); $('saveStat').textContent='Saved '+new Date().toLocaleTimeString()+'.'; }
+    return n;
+  }catch(e){ log('snapshot failed: '+e.message); return 0; }
+  finally{ snapBusy=false; }
+}
+const treeSig=files=>files.filter(f=>!/^(cd\/|\.jsdos\/)/i.test(f.path)&&!/\.flg$/i.test(f.path)&&f.path.toLowerCase()!=='go.bat').map(f=>f.path+':'+f.size).sort().join('|');
+async function autosave(force){
+  if(!ci) return;
+  if(hasFs()){
+    try{ const sig=treeSig(await listFs());
+      if(lastSig===null){ lastSig=sig; if(userfs.size&&!force) return; }
+      if(!force&&sig===lastSig) return; lastSig=sig; }catch(e){ log('autosave: '+e.message); return; }
+  }
+  await snapshot();
+}
+
+/* ---------- city detection ---------- */
+const offers=new Map();   // low -> {low,name,path,kind}
+function renderOffers(){
+  if(!offers.size){ hideBanner(); return; }
+  const arr=[...offers.values()], kinds=new Set(arr.map(o=>o.kind)), word=kinds.size===1?[...kinds][0]:'saved';
+  banner(arr.length===1?`Detected a city being ${word}. Download?`:`Detected ${arr.length} cities being ${word}. Download?`,
+    {label:arr.length===1?'Download copy':'Download all',action:downloadOffers,detail:arr.map(o=>o.name).join(', '),sticky:true,dismiss:()=>offers.clear()});
+}
+function raise(low,name,path){ const prev=offers.get(low); offers.set(low,{low,name,path,kind:prev?prev.kind:(known.has(low)?'updated':'saved')}); known.add(low); renderOffers(); }
+async function fetchCity(o){
+  let data;
+  if(hasFs()) data=await fsRead(o.path);
+  else { const z=await ci.persist(true); const en=z&&readZip(z).find(e=>e.name.replace(/^\/+/,'').toLowerCase()===o.low); if(!en) throw new Error('city not found'); data=await en.read(); }
+  cityMeta.set(o.low,{size:data.length,crc:crc32(data)}); persistCrc.set(o.low,crc32(data)); userfs.set(o.low,{path:o.path,data,mtime:Date.now(),mine:true}); schedulePersist();
+  return data;
+}
+async function downloadOffers(){
+  const arr=[...offers.values()]; if(!arr.length) return;
+  try{
+    if(arr.length===1){
+      const o=arr[0], handle=await askSavePlace(o.name);   // opens the computer's Save dialog (Chrome/Edge)
+      const data=await fetchCity(o);                       // the newest bytes, taken at the moment of the click
+      await writeOut(handle,o.name,data);
+    }else{
+      const files=[]; for(const o of arr) files.push({path:o.name,data:await fetchCity(o)});
+      dl(zipBlob(files),'simcity2000-cities.zip');
+    }
+    offers.clear(); hideBanner(); banner('Downloaded.');
+  }catch(e){ if(e.name==='AbortError') return; log('download: '+e.message); banner('Download failed: '+e.message); }
+}
+let pollBusy=false, pollWarned=false;
+async function pollCities(){
+  if(!ci||pollBusy) return; pollBusy=true;
+  try{
+    if(!hasFs()){ await pollViaPersist(); return; }
+    const files=await listFs();
+    playing=files.some(f=>/^playing\.flg$/i.test(f.path));
+    const deep=Date.now()<deepUntil; let reads=0, dirty=false;
+    for(const f of files){
+      if(!/\.sc2$/i.test(f.path)||/^cd\//i.test(f.path)) continue;
+      const low=f.path.toLowerCase(), nm=base(f.path), meta=cityMeta.get(low);
+      if(tomb.has(low)) continue;
+      const sCrc=samples.get(nm.toLowerCase()), sSize=samples.sizes&&samples.sizes.get(nm.toLowerCase()), isSample=sCrc!==undefined;
+      if(!meta){ if(isSample&&sSize===f.size){ cityMeta.set(low,{size:f.size,crc:sCrc}); known.add(low); continue; } }
+      else if(meta.size===f.size&&!(deep&&!isSample)) continue;
+      if(reads>=8) continue; reads++;
+      const data=await fsRead(f.path), crc=crc32(data);
+      if(meta&&meta.crc===crc){ meta.size=f.size; continue; }
+      const untouched=isSample&&crc===sCrc;
+      cityMeta.set(low,{size:data.length,crc}); userfs.set(low,{path:f.path,data,mtime:Date.now(),mine:playing&&!untouched}); dirty=true;
+      if(untouched){ known.add(low); continue; }
+      if(playing&&promptOn) raise(low,nm,f.path); else known.add(low);
+    }
+    if(dirty) schedulePersist();
+  }catch(e){ if(!pollWarned){ pollWarned=true; log('city poll: '+e.message); } }
+  finally{ pollBusy=false; }
+}
+async function pollViaPersist(){   // fallback when the js-dos build has no fs API: only look right after the player clicked/typed
+  if(Date.now()>deepUntil||typeof ci.persist!=='function') return;
+  const z=await ci.persist(true); if(!z||!z.length) return;
+  const r=await diffCities(z,{cityCrc:persistCrc,samples,userfs}); playing=r.playing;
+  for(const c of r.candidates){ persistCrc.set(c.low,c.crc); { const rec=userfs.get(c.low); if(rec) rec.mine=!!r.playing&&!c.sample; } cityMeta.set(c.low,{size:c.data.length,crc:c.crc}); if(c.sample){ known.add(c.low); continue; } if(r.playing&&promptOn) raise(c.low,c.name,c.path); else known.add(c.low); }
+}
+const poke=()=>{ deepUntil=Date.now()+4000; };
+$('game').addEventListener('pointerup',poke,true);
+window.addEventListener('keyup',()=>{ if($('game').classList.contains('on')) poke(); },true);
+
+/* ---------- importing / listing cities ---------- */
+function cityDir(){
+  const c=[...userfs.values()].filter(isCity);
+  const pick=c.find(v=>samples.has(base(v.path).toLowerCase()))||c[0];
+  if(pick){ const p=pick.path.split('/'); p.pop(); return p.join('/')+'/'; }
+  const sc=[...userfs.values()].find(v=>/(^|\/)sc2k\.exe$/i.test(v.path));
+  if(sc){ const p=sc.path.split('/'); p.pop(); return p.join('/')+'/cities/'; }
+  return 'sc2000/cities/';
+}
+async function importCities(files){
+  files=files.filter(f=>/\.(sc2|scn)$/i.test(f.name)); if(!files.length){ banner('Choose SimCity 2000 city files (.SC2).'); return; }
+  const dir=cityDir(); const names=[]; let live=0;
+  for(const f of files){
+    const m=f.name.toUpperCase().match(/^(.*?)(\.(SC2|SCN))?$/); const nm=(m[1]||'CITY').replace(/[^A-Z0-9_~!-]/g,'').slice(0,8)||'CITY', ext=m[3]||'SC2';
+    const path=dir+nm+'.'+ext, low=path.toLowerCase(), data=U8(await f.arrayBuffer());
+    userfs.set(low,{path,data,mtime:Date.now(),mine:true}); cityMeta.set(low,{size:data.length,crc:crc32(data)}); persistCrc.set(low,crc32(data)); known.add(low); names.push(nm+'.'+ext);
+    if(ci&&await fsWrite(path,data)) live++;
+  }
+  try{ await persistFs(); }catch(e){ log('persist: '+e.message); } renderStored();
+  if(!ci) return;
+  const dosDir='C:\\'+dir.replace(/\//g,'\\').toUpperCase().replace(/\\+$/,'');
+  if(live===files.length) banner(`${names.join(', ')} added to ${dosDir}. Use File → Load City in the game.`,{label:'Not listed? Restart',action:restart,detail:'',sticky:false});
+  else banner(`${names.join(', ')} saved. The virtual PC needs a restart to see it.`,{label:'Restart now',action:restart,sticky:true});
+}
+$('bImport').onclick=()=>$('fCity').click();
+$('fCity').onchange=e=>{ const f=[...e.target.files]; e.target.value=''; importCities(f); };
+$('bOpen').onclick=async()=>{
+  if(window.showOpenFilePicker){ try{ const hs=await showOpenFilePicker({multiple:true,id:'sc2k-cities',types:[{description:'SimCity 2000 cities',accept:{'application/octet-stream':['.sc2','.scn']}}]}); importCities(await Promise.all(hs.map(h=>h.getFile()))); }catch(e){ if(e.name!=='AbortError') log('open: '+e.message); } }
+  else $('fCity').click();
+};
+$('game').addEventListener('dragover',e=>e.preventDefault());
+$('game').addEventListener('drop',e=>{ e.preventDefault(); importCities([...e.dataTransfer.files]); });
+
+const nameOf=v=>base(v.path);
+const isMine=v=>v.mine===true||(v.mine===undefined&&!samples.has(nameOf(v).toLowerCase()));   // "mine" = saved or imported by you
+async function fsDelete(rel){
+  if(!(ci&&typeof ci.fsDeleteFile==='function')) return false;
+  const b=rootPrefix+rel, tries=fsMode==='abs'?['/'+b]:fsMode==='rel'?[b]:[b,'/'+b];
+  for(const p of tries){ try{ await ci.fsDeleteFile(p); if(!hasFs()||!(await listFs()).some(f=>f.path.toLowerCase()===rel.toLowerCase())) return true; }catch(e){ log('fsDeleteFile '+p+': '+e.message); } }
+  return false;
+}
+async function deleteCities(list){
+  let live=0;
+  for(const v of list){
+    const low=v.path.toLowerCase(); userfs.delete(low); cityMeta.delete(low); persistCrc.delete(low); known.delete(low); offers.delete(low);
+    if(ci){ if(await fsDelete(v.path)) live++; else tomb.add(low); }
+  }
+  try{ await persistFs(); }catch(e){ log('persist: '+e.message); }
+  renderStored(); renderCities();
+  if(ci&&live<list.length) $('mCity').textContent='Removed from your saved data. Restart the virtual PC to remove it from the running game.';
+}
+function renderCities(){
+  const all=$('showAll').checked, list=$('cityList'); list.textContent='';
+  const cities=[...userfs.values()].filter(isCity);
+  const mine=cities.filter(isMine).sort((a,b)=>b.mtime-a.mtime), other=cities.filter(v=>!isMine(v)).sort((a,b)=>nameOf(a).localeCompare(nameOf(b)));
+  const shown=all?[...mine,...other]:mine;
+  if(!shown.length){ const p=document.createElement('p'); p.className='msg'; p.textContent=all?'No cities in the game yet.':'No saved cities yet. In the game use File → Save City, then reopen this window.'; list.appendChild(p); }
+  for(const v of shown){
+    const name=nameOf(v), row=document.createElement('div'); row.className='city'; const b=document.createElement('b'), s=document.createElement('span');
+    b.textContent=name; s.textContent=(v.data.length/1024).toFixed(0)+' KB'+(isMine(v)?' · '+new Date(v.mtime).toLocaleString():' · sample');
+    const d=document.createElement('button'); d.className='btn secondary small'; d.textContent='Download';
+    d.onclick=async()=>{ try{ const h=await askSavePlace(name); await writeOut(h,name,v.data); }catch(e){ if(e.name!=='AbortError') log('download: '+e.message); } };
+    const x=document.createElement('button'); x.className='btn danger small'; x.textContent='Delete';
+    x.onclick=async()=>{ if(confirm('Delete '+name+' from the game and this browser?')) await deleteCities([v]); };
+    row.append(b,s,d,x); list.appendChild(row);
+  }
+  $('bAllZip').disabled=!mine.length; $('bAllZip').onclick=()=>dl(zipBlob(mine.map(v=>({path:nameOf(v),data:v.data}))),'simcity2000-cities.zip');
+  const bd=$('bDelSamples'); bd.style.display=other.length?'':'none'; bd.textContent='Delete '+other.length+' sample '+(other.length===1?'city':'cities');
+  bd.onclick=async()=>{ if(confirm('Delete all '+other.length+' sample cities from the game and this browser? Your own cities are kept.')) await deleteCities(other); };
+}
+$('bCities').onclick=async()=>{ $('mCity').textContent='Reading saved files…'; $('showAll').checked=false; $('dlg').showModal(); deepUntil=Date.now()+2000; await pollCities(); await snapshot(); $('mCity').textContent=''; renderCities(); };
+$('showAll').onchange=renderCities; $('bClose').onclick=()=>$('dlg').close();
+
+/* ---------- mouse: "free" mode without pointer lock ----------
+   js-dos reports the host pointer as absolute positions. Some engines (DOSBox-X) ignore those, so in "Free" mode
+   the absolute position is converted into relative movements, re-synced from the screen corner before each click. */
+function patchMouse(){
+  if(mouseMode!=='soft'||!ci) return;
+  if(typeof ci.sendMouseRelativeMotion!=='function'||typeof ci.sendMouseMotion!=='function'){ log('relative mouse API not available — using absolute mouse'); return; }
+  const btn=ci.sendMouseButton&&ci.sendMouseButton.bind(ci);
+  let gx=null,gy=null,hx=.5,hy=.5,rx=0,ry=0,down=0,idle=null,lw=0,lh=0;
+  const dims=()=>{ let w=640,h=480; try{ w=ci.width()||640; h=ci.height()||480; }catch{} return [w,h]; };
+  const rel=(dx,dy)=>{ rx+=dx; ry+=dy; const ix=Math.trunc(rx), iy=Math.trunc(ry); rx-=ix; ry-=iy; if(ix||iy) ci.sendMouseRelativeMotion(ix,iy); };
+  const sync=()=>{ ci.sendMouseRelativeMotion(-6000,-6000); rx=ry=0; const [w,h]=dims(); rel(hx*w,hy*h); gx=hx*w; gy=hy*h; };
+  const resync=()=>{ if(gx!==null&&!down) sync(); };
+  const modeChanged=()=>{ const [w,h]=dims(); if(w===lw&&h===lh) return false; lw=w; lh=h; log('mouse: video mode '+w+'x'+h); return true; };
+  ci.sendMouseMotion=(x,y)=>{
+    hx=x; hy=y;
+    if(modeChanged()||gx===null){ sync(); setTimeout(resync,400); }          // new video mode: guest cursor was reset, line it up again
+    else{ const [w,h]=dims(); rel(x*w-gx,y*h-gy); gx=x*w; gy=y*h; }
+    clearTimeout(idle); idle=setTimeout(resync,250);                         // when the pointer rests, re-align exactly
+  };
+  if(btn) ci.sendMouseButton=(b,p)=>{ if(p){ down++; sync(); } else down=Math.max(0,down-1); return btn(b,p); };
+  clearInterval(patchMouse.t); patchMouse.t=setInterval(()=>{ if(gx!==null&&modeChanged()){ sync(); setTimeout(resync,400); } },150);
+  log('mouse: free mode (relative) active');
+}
+
+/* ---------- launch / restart ---------- */
+async function launch(statusFn){
+  const o=opts(), key=JSON.stringify(o);
+  if(!baseCache||baseCache.key!==key) baseCache={key,items:await buildBase(isoFile,isoInfo,o,p=>statusFn&&statusFn(Math.round(p*100)))};
+  const blob=assemble(baseCache.items,userfs);
+  cityMeta.clear(); known.clear(); tomb.clear(); persistCrc=new Map(); lastSig=null; rootKnown=false; rootPrefix=''; fsMode=null; offers.clear(); pollWarned=false;
+  for(const [k,v] of userfs) if(isCity(v)){ const crc=crc32(v.data); cityMeta.set(k,{size:v.data.length,crc}); persistCrc.set(k,crc); known.add(k); }
+  if(lastUrl) URL.revokeObjectURL(lastUrl); lastUrl=URL.createObjectURL(blob);
+  $('stage').innerHTML=''; mouseMode=$('mouse').value;
+  $('mouseInfo').textContent='Mouse: '+({soft:'free (no capture)',abs:'free, absolute',capture:'captured — press Esc to release'}[mouseMode]||mouseMode)+'. Change options on the home page.';
+  log('bundle '+(blob.size/1048576).toFixed(1)+' MB, saved files: '+userfs.size+', mixer rate '+o.rate+', engine '+$('engine').value+', crossOriginIsolated='+window.crossOriginIsolated);
+  props=window.Dos($('stage'),{url:lastUrl,pathPrefix:new URL('lib/jsdos/emulators/',location.href).href,autoStart:true,noCloud:true,noSideBar:true,noFullscreen:true,noSocialLinks:true,noNetworking:true,
+    mouseCapture:mouseMode==='capture',backend:$('engine').value,workerThread:!!window.crossOriginIsolated,
+    onEvent:(ev,arg)=>{ log('[event] '+ev);
+      if(ev==='ci-ready'){ ci=arg;
+        try{ const E=ci.events(); E.onStdout&&E.onStdout(t=>log('[dos] '+t)); E.onMessage&&E.onMessage((t,m)=>log('['+t+'] '+m)); E.onExit&&E.onExit(()=>{ log('[exit] emulator stopped'); $('dbg').open=true; }); }catch(e){ log('events: '+e.message); }
+        try{ log('sound frequency '+ci.soundFrequency()+', fs api: '+(typeof ci.fsTree)+'/'+(typeof ci.fsReadFile)+'/'+(typeof ci.fsWriteFile)+'/'+(typeof ci.fsDeleteFile)); }catch{}
+        patchMouse();
+        clearInterval(launch.t1); clearInterval(launch.t2); launch.t1=setInterval(pollCities,1500); launch.t2=setInterval(()=>autosave(false),60000); } }});
+}
+async function restart(){
+  hideBanner(); await autosave(true); clearInterval(launch.t1); clearInterval(launch.t2); ci=null;
+  try{ await props.stop(); }catch{}
+  await launch(); banner('Virtual PC restarted.');
+}
+$('launch').onclick=async()=>{
+  const b=$('launch'), m=$('mLib'), tx=$('launchTxt'); b.disabled=true; tx.textContent='Preparing… 0%'; m.className='msg center'; m.textContent='';
+  try{ $('home').style.display='none'; $('game').classList.add('on'); await launch(p=>{ tx.textContent='Preparing… '+p+'%'; }); }
+  catch(e){ showHome(); $('home').style.display=''; $('game').classList.remove('on'); m.className='msg center bad'; m.textContent='Failed: '+e.message; }
+  tx.textContent='Launch'; refresh();
+};
+
+/* ---------- drawer & toolbar ---------- */
+$('menuBtn').onclick=()=>$('drawer').classList.add('open');
+$('closeBtn').onclick=()=>$('drawer').classList.remove('open');
+$('bFull').onclick=()=>{ document.fullscreenElement?document.exitFullscreen():$('game').requestFullscreen(); };
+$('bMute').onclick=()=>{ muted=!muted; try{ muted?ci.mute():ci.unmute(); }catch{} $('bMute').textContent=muted?'🔇 Sound off':'🔊 Sound on'; };
+$('bCursor').onclick=()=>{ const h=$('stage').classList.toggle('hidecursor'); $('bCursor').textContent='Cursor: '+(h?'game':'system'); };
+$('askDl').onchange=e=>{ promptOn=e.target.checked; LS.set('askDl',promptOn); };
+$('bSave').onclick=async()=>{ await autosave(true); };
+$('bRestart').onclick=()=>{ if(confirm('Restart the virtual PC? Your install and cities are saved first.')) restart(); };
+$('bQuit').onclick=async()=>{ if(confirm('Quit to the home page? Your install and cities are saved first.')){ await autosave(true); try{ props.stop(); }catch{} location.reload(); } };
+document.addEventListener('visibilitychange',()=>{ if(document.hidden) autosave(false); });
+
+window.addEventListener('load',()=>{ const m=$('mLib'); if(hasLib()){ m.className='msg center ok'; m.textContent='Emulator ready.'; } else if(!m.textContent) libMissing(); refresh(); });
+loadSaved();
+})();
+</script>
+</body>
+</html>
