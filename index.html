@@ -13,6 +13,7 @@
 <body>
 
 <!-- ================= HOME ================= -->
+<div id="tip" hidden><span>Want to play right away? Add <code>?autoplay</code> to the url</span><button id="tipX" aria-label="Dismiss">✕</button></div>
 <div id="home">
   <div class="main">
   <header>
@@ -41,7 +42,7 @@
         <label class="field">Speed
           <select id="cycles"><option value="fixed 40000" selected>Steady</option><option value="fixed 25000">Slower PC</option><option value="max">Maximum</option></select></label>
         <label class="field">Sound
-          <select id="sound"><option value="smooth" selected>Smooth</option><option value="best">Best (accurate FM)</option><option value="low">Low latency</option></select></label>
+          <select id="sound"><option value="best" selected>Best (accurate FM)</option><option value="smooth">Smooth</option><option value="low">Low latency</option></select></label>
       </div>
     </div>
   </div>
@@ -73,7 +74,14 @@
     <div class="row">
       <button class="btn secondary small" id="bFull">⛶ Fullscreen</button>
       <button class="btn secondary small" id="bMute">🔊 Sound on</button>
+      <button class="btn secondary small" id="bPause">⏸ Pause</button>
+      <button class="btn secondary small" id="bShot">📷 Screenshot</button>
+    </div>
+
+    <h3>Display</h3>
+    <div class="row">
       <button class="btn secondary small" id="bCursor">Cursor: game</button>
+      <button class="btn secondary small" id="bSmooth">Image: smooth</button>
     </div>
     <p class="note" id="mouseInfo"></p>
 
@@ -117,7 +125,6 @@
   <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">
     <button id="bAllZip" class="btn secondary small">Download all (.zip)</button>
     <button id="bImport" class="btn secondary small">Import city file…</button>
-    <button id="bDelSamples" class="btn danger small" style="display:none">Delete sample cities</button>
     <button id="bClose" class="btn small" style="margin-left:auto" autofocus>Close</button>
   </div>
   <div class="msg" id="mCity"></div>
@@ -174,7 +181,7 @@ async function sampleCities(file,iso){   // lowercase name -> crc32 of the origi
   const c=(await parseDir(file,dos.lba,dos.size)).find(e=>e.dir&&e.name.toUpperCase()==='CITIES'); if(!c) return m;
   m.sizes=new Map();
   for(const e of (await parseDir(file,c.lba,c.size)).filter(e=>!e.dir)){
-    m.set(e.name.toLowerCase(),crc32(U8(await file.slice(e.lba*SECTOR,e.lba*SECTOR+e.size).arrayBuffer()))); m.sizes.set(e.name.toLowerCase(),e.size);
+    m.set(sampleKey(e.name),crc32(U8(await file.slice(e.lba*SECTOR,e.lba*SECTOR+e.size).arrayBuffer()))); m.sizes.set(sampleKey(e.name),e.size);
   }
   try{ const w=iso.root.find(e=>e.dir&&e.name.toUpperCase()==='WIN95'); const sc=w&&(await parseDir(file,w.lba,w.size)).find(e=>e.dir&&e.name.toUpperCase()==='SC2K');
     const d=sc&&(await parseDir(file,sc.lba,sc.size)).find(e=>!e.dir&&e.name.toUpperCase()==='DEFAULT.SC2');
@@ -182,6 +189,7 @@ async function sampleCities(file,iso){   // lowercase name -> crc32 of the origi
   return m;
 }
 const baseName=p=>p.split('/').pop().toUpperCase();
+const sampleKey=n=>n.toLowerCase().replace(/[^a-z0-9.]/g,'_');
 /* Compare the emulated drive's changed files with what we know. Returns city candidates (new/modified)
    and whether the game is running (marker file written by go.bat). */
 async function diffCities(zipBytes,{cityCrc,samples,userfs}){
@@ -193,7 +201,7 @@ async function diffCities(zipBytes,{cityCrc,samples,userfs}){
     const low=path.toLowerCase(), nm=baseName(path), data=await en.read(), crc=crc32(data);
     userfs.set(low,{path,data,mtime:en.mtime});
     if(cityCrc.get(low)===crc) continue;
-    out.candidates.push({low,path,name:nm,data,crc,sample:samples.get(nm.toLowerCase())===crc});
+    out.candidates.push({low,path,name:nm,data,crc,sample:samples.get(sampleKey(nm))===crc});
   }
   return out;
 }
@@ -265,7 +273,7 @@ function goBat({movies}){
 }
 function dosboxConf({cycles,compat,abuf,opl,rate,mouse}){
   const cap=mouse==='capture';
-  if(compat) return `[dosbox]\nmachine=svga_s3\n[sdl]\nautolock=${cap}\nmouse_emulation=${cap?'locked':'always'}\n[cpu]\ncycles=auto\n[autoexec]\n@echo off\nmount c .\nmount d CD -t cdrom\nc:\nset BLASTER=A220 I7 D1 H5 T6\ngo.bat\n`;
+  if(compat) return `[dosbox]\nmachine=svga_s3\nmemsize=32\n[sdl]\nautolock=${cap}\nmouse_emulation=${cap?'locked':'always'}\n[cpu]\ncycles=auto\n[dos]\nxms=true\nems=true\numb=true\n[autoexec]\n@echo off\nmount c .\nmount d CD -t cdrom\nc:\nset BLASTER=A220 I7 D1 H5 T6\ngo.bat\n`;
   const big=abuf!=='normal';
   return `[sdl]
 autolock=${cap}
@@ -365,11 +373,12 @@ $('bCopy').onclick=()=>navigator.clipboard.writeText(logEl.textContent);
 /* ---------- remembered options ---------- */
 const OPT_IDS=['movies','compat','engine','mouse','cycles','sound'];
 { const saved=LS.get('opts',{});
+  if((saved._v||0)<2){ delete saved.sound; saved._v=2; LS.set('opts',saved); }
   for(const id of OPT_IDS){ const el=$(id); if(id in saved){ if(el.type==='checkbox') el.checked=!!saved[id]; else el.value=saved[id]; }
-    el.addEventListener('change',()=>{ const o={}; for(const k of OPT_IDS){ const e=$(k); o[k]=e.type==='checkbox'?e.checked:e.value; } LS.set('opts',o); }); } }
+    el.addEventListener('change',()=>{ const o={}; for(const k of OPT_IDS){ const e=$(k); o[k]=e.type==='checkbox'?e.checked:e.value; } o._v=2; LS.set('opts',o); }); } }
 $('askDl').checked=promptOn;
 const SOUND={best:{abuf:'large',opl:'nuked'},smooth:{abuf:'large',opl:'default'},low:{abuf:'normal',opl:'default'}};
-const opts=()=>{ const s=SOUND[$('sound').value]||SOUND.smooth;
+const opts=()=>{ const s=SOUND[$('sound').value]||SOUND.best;
   return {movies:$('movies').checked,cycles:$('cycles').value,compat:$('compat').checked,abuf:s.abuf,opl:s.opl,mouse:$('mouse').value==='capture'?'capture':'free',rate:deviceRate}; };
 
 /* ---------- IndexedDB ---------- */
@@ -415,6 +424,7 @@ $('fIso').onchange=e=>{ setIso(e.target.files[0]); e.target.value=''; };
 ['dragleave','drop'].forEach(ev=>$('drop').addEventListener(ev,e=>{ e.preventDefault(); $('drop').classList.remove('over'); }));
 $('drop').addEventListener('drop',e=>setIso(e.dataTransfer.files[0]));
 $('bForget').onclick=async()=>{ try{ await idbDel('iso'); }catch{} storedIsoSize=0; resetIso(); renderStored(); };
+$('tipX').onclick=()=>{ $('tip').hidden=true; };
 $('bDelAll').onclick=()=>$('delDlg').showModal();
 $('delNo').onclick=()=>$('delDlg').close();
 $('delYes').onclick=async()=>{ $('delDlg').close(); try{ await idbDel('iso'); }catch{} try{ await idbDel('userfs'); }catch{} userfs.clear(); storedIsoSize=0; resetIso(); renderStored(); };
@@ -423,6 +433,7 @@ async function loadSaved(){
   try{ const r=await idbGet('userfs'); if(r&&r.files) r.files.forEach(f=>userfs.set(f.path.toLowerCase(),f)); }
   catch(e){ log('IndexedDB unavailable: '+e.message); }
   renderStored();
+  if(!AP.has('autoplay')&&[...userfs.values()].some(v=>/(^|\/)sc2k\.exe$/i.test(v.path))) $('tip').hidden=false;
   try{ const r=await idbGet('iso'); if(r&&r.blob){ storedIsoSize=r.blob.size; renderStored(); await setIso(new File([r.blob],r.name||'SimCity 2000.iso'),true); } }
   catch(e){ log('saved iso: '+e.message); }
   if(autoplayPending&&!isoInfo){ showHome(); $('mLib').className='msg center'; $('mLib').textContent='Autoplay is on: drop your ISO here and the game will start.'; }
@@ -481,7 +492,7 @@ async function snapshot(){
       const path=en.name.replace(/^\/+/,''), low=path.toLowerCase();
       if(low.startsWith('cd/')||low.startsWith('.jsdos/')||low==='go.bat'||low.endsWith('.flg')) continue;
       if(tomb.has(low)) continue;
-      const prev=userfs.get(low); userfs.set(low,{path,data:await en.read(),mtime:en.mtime,mine:prev?prev.mine:undefined}); n++;
+      const prev=userfs.get(low); userfs.set(low,{path,data:await en.read(),mtime:en.mtime,mine:prev?prev.mine:(playing?undefined:false)}); n++;
     }
     if(n){ await persistFs(); renderStored(); $('saveStat').textContent='Saved '+new Date().toLocaleTimeString()+'.'; }
     return n;
@@ -541,7 +552,7 @@ async function pollCities(){
       if(!/\.sc2$/i.test(f.path)||/^cd\//i.test(f.path)) continue;
       const low=f.path.toLowerCase(), nm=base(f.path), meta=cityMeta.get(low);
       if(tomb.has(low)) continue;
-      const sCrc=samples.get(nm.toLowerCase()), sSize=samples.sizes&&samples.sizes.get(nm.toLowerCase()), isSample=sCrc!==undefined;
+      const sCrc=samples.get(sampleKey(nm)), sSize=samples.sizes&&samples.sizes.get(sampleKey(nm)), isSample=sCrc!==undefined;
       if(!meta){ if(isSample&&sSize===f.size){ cityMeta.set(low,{size:f.size,crc:sCrc}); known.add(low); continue; } }
       else if(meta.size===f.size&&!(deep&&!isSample)) continue;
       if(reads>=8) continue; reads++;
@@ -569,7 +580,7 @@ window.addEventListener('keyup',()=>{ if($('game').classList.contains('on')) pok
 /* ---------- importing / listing cities ---------- */
 function cityDir(){
   const c=[...userfs.values()].filter(isCity);
-  const pick=c.find(v=>samples.has(base(v.path).toLowerCase()))||c[0];
+  const pick=c.find(v=>samples.has(sampleKey(base(v.path))))||c[0];
   if(pick){ const p=pick.path.split('/'); p.pop(); return p.join('/')+'/'; }
   const sc=[...userfs.values()].find(v=>/(^|\/)sc2k\.exe$/i.test(v.path));
   if(sc){ const p=sc.path.split('/'); p.pop(); return p.join('/')+'/cities/'; }
@@ -600,7 +611,15 @@ $('game').addEventListener('dragover',e=>e.preventDefault());
 $('game').addEventListener('drop',e=>{ e.preventDefault(); importCities([...e.dataTransfer.files]); });
 
 const nameOf=v=>base(v.path);
-const isMine=v=>v.mine===true||(v.mine===undefined&&!samples.has(nameOf(v).toLowerCase()));   // "mine" = saved or imported by you
+const isMine=v=>v.mine===true;   // "mine" = saved while playing, or imported by you
+let legacyBusy=false;
+function classifyLegacy(){   // data saved by older versions has no flag: installer batches are files written within seconds of each other
+  const L=[...userfs.values()].filter(v=>isCity(v)&&v.mine===undefined); if(!L.length) return;
+  L.sort((a,b)=>a.mtime-b.mtime); const groups=[]; let cur=[L[0]];
+  for(let i=1;i<L.length;i++){ if(L[i].mtime-L[i-1].mtime<=120000) cur.push(L[i]); else{ groups.push(cur); cur=[L[i]]; } } groups.push(cur);
+  for(const g of groups) for(const v of g) v.mine=!(g.length>=5||samples.has(sampleKey(nameOf(v))));
+  schedulePersist();
+}
 async function fsDelete(rel){
   if(!(ci&&typeof ci.fsDeleteFile==='function')) return false;
   const b=rootPrefix+rel, tries=fsMode==='abs'?['/'+b]:fsMode==='rel'?[b]:[b,'/'+b];
@@ -618,6 +637,7 @@ async function deleteCities(list){
   if(ci&&live<list.length) $('mCity').textContent='Removed from your saved data. Restart the virtual PC to remove it from the running game.';
 }
 function renderCities(){
+  classifyLegacy();
   const all=$('showAll').checked, list=$('cityList'); list.textContent='';
   const cities=[...userfs.values()].filter(isCity);
   const mine=cities.filter(isMine).sort((a,b)=>b.mtime-a.mtime), other=cities.filter(v=>!isMine(v)).sort((a,b)=>nameOf(a).localeCompare(nameOf(b)));
@@ -633,8 +653,6 @@ function renderCities(){
     row.append(b,s,d,x); list.appendChild(row);
   }
   $('bAllZip').disabled=!mine.length; $('bAllZip').onclick=()=>dl(zipBlob(mine.map(v=>({path:nameOf(v),data:v.data}))),'simcity2000-cities.zip');
-  const bd=$('bDelSamples'); bd.style.display=other.length?'':'none'; bd.textContent='Delete '+other.length+' sample '+(other.length===1?'city':'cities');
-  bd.onclick=async()=>{ if(confirm('Delete all '+other.length+' sample cities from the game and this browser? Your own cities are kept.')) await deleteCities(other); };
 }
 $('bCities').onclick=async()=>{ $('mCity').textContent='Reading saved files…'; $('showAll').checked=false; $('dlg').showModal(); deepUntil=Date.now()+2000; await pollCities(); await snapshot(); $('mCity').textContent=''; renderCities(); };
 $('showAll').onchange=renderCities; $('bClose').onclick=()=>$('dlg').close();
@@ -647,11 +665,12 @@ function patchMouse(){
   if(typeof ci.sendMouseRelativeMotion!=='function'||typeof ci.sendMouseMotion!=='function'){ log('relative mouse API not available — using absolute mouse'); return; }
   const btn=ci.sendMouseButton&&ci.sendMouseButton.bind(ci);
   let gx=null,gy=null,hx=.5,hy=.5,rx=0,ry=0,down=0,idle=null,lw=0,lh=0;
-  const dims=()=>{ let w=640,h=480; try{ w=ci.width()||640; h=ci.height()||480; }catch{} return [w,h]; };
+  const dims=()=>{ let w=640,h=480; try{ w=ci.width()||640; h=ci.height()||480; }catch{}
+    if(w===720||w===360) w=640; if(w<=320) w*=2; if(h===400||h<=200) h=200; return [w,h]; };
   const rel=(dx,dy)=>{ rx+=dx; ry+=dy; const ix=Math.trunc(rx), iy=Math.trunc(ry); rx-=ix; ry-=iy; if(ix||iy) ci.sendMouseRelativeMotion(ix,iy); };
   const sync=()=>{ ci.sendMouseRelativeMotion(-6000,-6000); rx=ry=0; const [w,h]=dims(); rel(hx*w,hy*h); gx=hx*w; gy=hy*h; };
   const resync=()=>{ if(gx!==null&&!down) sync(); };
-  const modeChanged=()=>{ const [w,h]=dims(); if(w===lw&&h===lh) return false; lw=w; lh=h; log('mouse: video mode '+w+'x'+h); return true; };
+  const modeChanged=()=>{ const [w,h]=dims(); if(w===lw&&h===lh) return false; lw=w; lh=h; log('mouse: video mode '+(ci.width&&ci.width())+'x'+(ci.height&&ci.height())+' -> mouse space '+w+'x'+h); return true; };
   ci.sendMouseMotion=(x,y)=>{
     hx=x; hy=y;
     if(modeChanged()||gx===null){ sync(); setTimeout(resync,400); }          // new video mode: guest cursor was reset, line it up again
@@ -661,6 +680,33 @@ function patchMouse(){
   if(btn) ci.sendMouseButton=(b,p)=>{ if(p){ down++; sync(); } else down=Math.max(0,down-1); return btn(b,p); };
   clearInterval(patchMouse.t); patchMouse.t=setInterval(()=>{ if(gx!==null&&modeChanged()){ sync(); setTimeout(resync,400); } },150);
   log('mouse: free mode (relative) active');
+}
+
+/* ---------- strip js-dos' own bars/buttons (everything beside the game canvas that is bar- or button-shaped) ---------- */
+function stripExtraUi(){
+  const stage=$('stage'); if(!stage||!stage.getBoundingClientRect) return; const sr=stage.getBoundingClientRect(); if(!sr.width||!sr.height) return;
+  const canv=[...stage.querySelectorAll('canvas')]; if(!canv.length) return;
+  const keep=new Set(); for(const c of canv){ for(let n=c;n&&n!==stage;n=n.parentElement) keep.add(n); }
+  (function walk(el){
+    for(const c of el.children){
+      if(keep.has(c)){ walk(c); continue; }
+      if(c.classList.contains('sc-hidden')) continue;
+      const r=c.getBoundingClientRect(); if(!r.width||!r.height) continue;
+      const vBar=r.width<=sr.width*.3&&r.height>=sr.height*.4, hBar=r.height<=sr.height*.2&&r.width>=sr.width*.4, small=r.width<=160&&r.height<=160;
+      if(vBar||hBar||small) c.classList.add('sc-hidden');
+    }
+  })(stage);
+}
+let uiObs=null;
+function watchExtraUi(){
+  clearInterval(stripExtraUi.t); stripExtraUi.t=setInterval(stripExtraUi,700);
+  if(!uiObs&&typeof MutationObserver!=='undefined'){ try{ uiObs=new MutationObserver(()=>{ clearTimeout(stripExtraUi.d); stripExtraUi.d=setTimeout(stripExtraUi,60); }); uiObs.observe($('stage'),{childList:true,subtree:true}); }catch{} }
+  setTimeout(()=>{ stripExtraUi(); dumpStage(); },4000);
+}
+function dumpStage(){   // written to the diagnostics log so the layout can be inspected if something is still showing
+  const out=[]; (function w(el,d){ for(const c of el.children){ if(out.length>70) return; const r=c.getBoundingClientRect(), cn=typeof c.className==='string'?c.className:(c.className&&c.className.baseVal)||'';
+    out.push('  '.repeat(d)+c.tagName.toLowerCase()+(c.id?'#'+c.id:'')+(cn?'.'+cn.trim().replace(/\s+/g,'.'):'')+' '+Math.round(r.width)+'x'+Math.round(r.height)+'@'+Math.round(r.left)+','+Math.round(r.top)); if(d<5) w(c,d+1); } })($('stage'),0);
+  log('stage DOM:\n'+out.join('\n'));
 }
 
 /* ---------- launch / restart ---------- */
@@ -680,7 +726,7 @@ async function launch(statusFn){
       if(ev==='ci-ready'){ ci=arg;
         try{ const E=ci.events(); E.onStdout&&E.onStdout(t=>log('[dos] '+t)); E.onMessage&&E.onMessage((t,m)=>log('['+t+'] '+m)); E.onExit&&E.onExit(()=>{ log('[exit] emulator stopped'); $('dbg').open=true; }); }catch(e){ log('events: '+e.message); }
         try{ log('sound frequency '+ci.soundFrequency()+', fs api: '+(typeof ci.fsTree)+'/'+(typeof ci.fsReadFile)+'/'+(typeof ci.fsWriteFile)+'/'+(typeof ci.fsDeleteFile)); }catch{}
-        patchMouse();
+        patchMouse(); watchExtraUi();
         clearInterval(launch.t1); clearInterval(launch.t2); launch.t1=setInterval(pollCities,1500); launch.t2=setInterval(()=>autosave(false),60000); } }});
 }
 async function restart(){
@@ -700,11 +746,15 @@ $('menuBtn').onclick=()=>$('drawer').classList.add('open');
 $('closeBtn').onclick=()=>$('drawer').classList.remove('open');
 $('bFull').onclick=()=>{ document.fullscreenElement?document.exitFullscreen():$('game').requestFullscreen(); };
 $('bMute').onclick=()=>{ muted=!muted; try{ muted?ci.mute():ci.unmute(); }catch{} $('bMute').textContent=muted?'🔇 Sound off':'🔊 Sound on'; };
+let paused=false;
+$('bPause').onclick=()=>{ paused=!paused; try{ paused?ci.pause():ci.resume(); }catch(e){ log('pause: '+e.message); paused=!paused; } $('bPause').textContent=paused?'▶ Resume':'⏸ Pause'; };
+$('bShot').onclick=async()=>{ try{ const img=await ci.screenshot(); const c=document.createElement('canvas'); c.width=img.width; c.height=img.height; c.getContext('2d').putImageData(img,0,0); c.toBlob(bl=>dl(bl,'simcity2000-'+new Date().toISOString().replace(/[:.]/g,'-')+'.png'),'image/png'); }catch(e){ log('screenshot: '+e.message); banner('Screenshot is not available in this js-dos version.'); } };
+$('bSmooth').onclick=()=>{ const s=$('stage').classList.toggle('sharp'); $('bSmooth').textContent='Image: '+(s?'sharp':'smooth'); };
 $('bCursor').onclick=()=>{ const h=$('stage').classList.toggle('hidecursor'); $('bCursor').textContent='Cursor: '+(h?'game':'system'); };
 $('askDl').onchange=e=>{ promptOn=e.target.checked; LS.set('askDl',promptOn); };
 $('bSave').onclick=async()=>{ await autosave(true); };
 $('bRestart').onclick=()=>{ if(confirm('Restart the virtual PC? Your install and cities are saved first.')) restart(); };
-$('bQuit').onclick=async()=>{ if(confirm('Quit to the home page? Your install and cities are saved first.')){ await autosave(true); try{ props.stop(); }catch{} location.reload(); } };
+$('bQuit').onclick=async()=>{ if(confirm('Quit to the home page? Your install and cities are saved first.')){ await autosave(true); try{ props.stop(); }catch{} const u=new URL(location.href); u.searchParams.delete('autoplay'); location.replace(u.toString()); } };
 document.addEventListener('visibilitychange',()=>{ if(document.hidden) autosave(false); });
 
 window.addEventListener('load',()=>{ const m=$('mLib'); if(hasLib()){ m.className='msg center ok'; m.textContent='Emulator ready.'; } else if(!m.textContent) libMissing(); refresh(); });
